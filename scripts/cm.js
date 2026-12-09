@@ -1,0 +1,1 @@
+(()=>{const b=document.querySelector("[aria-label=\"Close modal\"]")||[...document.querySelectorAll("button")].find(x=>x.getAttribute("aria-label")==="Close modal");if(!b)return "none";b.click();return "closed"})()

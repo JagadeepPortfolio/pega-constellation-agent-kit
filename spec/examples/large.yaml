@@ -1,0 +1,229 @@
+# Large example: one enterprise layer shared by two implementation applications (each with its own personas,
+# queues and case types), cross-application data through the enterprise layer, an integration and reports. Fictional.
+spec_version: "0.1"
+project:
+  name: Campus Services (example)
+  org: MyOrg
+  division: Operations
+  unit: Facilities
+  description: Facility maintenance requests and meeting-room bookings share buildings, rooms and cost centres from an enterprise layer.
+
+applications:
+  - {id: Ent, name: MyOrg Campus Enterprise, layer: enterprise, class_prefix: MyOrg-Campus, ruleset: CampusEnt, rule_name: CampusEnt}
+  - {id: Maint, name: Maintenance Requests, layer: implementation, built_on: [Ent], class_prefix: MyOrg-Maint, ruleset: Maint, case_prefix: M-}
+  - {id: Book, name: Room Booking, layer: implementation, built_on: [Ent], class_prefix: MyOrg-Book, ruleset: Book, case_prefix: RB-}
+
+data_objects:
+  - id: Building
+    app: Ent
+    label: Building
+    kind: stored
+    fields:
+      - {id: BuildingCode, label: Building code, type: text, key: true, primary: true}
+      - {id: BuildingName, label: Name, type: text, primary: true}
+      - {id: BuildingAddress, label: Address, type: address}
+  - id: Room
+    app: Ent
+    label: Room
+    kind: stored
+    fields:
+      - {id: RoomCode, label: Room code, type: text, key: true, primary: true}
+      - {id: RoomBuilding, label: Building, type: data-ref, target: Building}
+      - {id: Capacity, label: Capacity, type: integer}
+      - {id: RoomType, label: Room type, type: picklist, options: [Office, Meeting room, Lab, Plant room]}
+      - {id: Bookable, label: Bookable, type: boolean}
+  - id: CostCentre
+    app: Ent
+    label: Cost Centre
+    kind: stored
+    fields:
+      - {id: CostCentreCode, label: Code, type: text, key: true, primary: true}
+      - {id: CostCentreName, label: Name, type: text, primary: true}
+      - {id: Budget, label: Annual budget, type: decimal}
+  - id: Contractor
+    app: Maint
+    label: Contractor
+    kind: stored
+    fields:
+      - {id: ContractorID, label: Contractor ID, type: text, key: true, primary: true}
+      - {id: ContractorName, label: Name, type: text, primary: true}
+      - {id: Trade, label: Trade, type: picklist, options: [Electrical, Plumbing, HVAC, General]}
+      - {id: ContractorEmail, label: Email, type: email}
+  - id: WorkLog
+    app: Maint
+    label: Work Log
+    kind: embedded
+    fields:
+      - {id: LoggedAt, label: Logged at, type: datetime}
+      - {id: LoggedBy, label: Logged by, type: user}
+      - {id: Hours, label: Hours, type: decimal}
+      - {id: LogNote, label: Note, type: paragraph}
+  - id: PartPrice
+    app: Maint
+    label: Part Price
+    kind: integration
+    fields:
+      - {id: PartNumber, label: Part number, type: text}
+      - {id: UnitPrice, label: Unit price, type: decimal}
+      - {id: InStock, label: In stock, type: boolean}
+  - id: Attendee
+    app: Book
+    label: Attendee
+    kind: embedded
+    fields:
+      - {id: AttendeeName, label: Name, type: text}
+      - {id: AttendeeEmail, label: Email, type: email}
+      - {id: External, label: External guest, type: boolean}
+
+case_types:
+  - id: MaintenanceRequest
+    app: Maint
+    label: Maintenance Request
+    prefix: M-
+    children: [ContractorJob]
+    fields:
+      - {id: Location, label: Room, type: data-ref, target: Room}
+      - {id: ChargeTo, label: Charge to, type: data-ref, target: CostCentre}
+      - {id: Problem, label: Problem, type: paragraph}
+      - {id: Priority, label: Priority, type: picklist, options: [Low, Normal, Urgent, Safety]}
+      - {id: Photos, label: Photos, type: attachment, category: SitePhoto, list: true}
+      - {id: Logs, label: Work logs, type: embedded, target: WorkLog, list: true}
+      - {id: TotalHours, label: Total hours, type: decimal, calc: "sum of Logs().Hours"}
+    stages:
+      - name: Report
+        steps:
+          - {name: Describe the problem, type: collect, persona: Requester, view: [Location, Problem, Priority, Photos, ChargeTo], required_fields: [Location, Problem, Priority]}
+      - name: Triage
+        steps:
+          - {name: Triage request, type: collect, persona: Coordinator, routing: {to: workqueue, value: Maintenance Triage}, view: [Location, Problem, Priority, ChargeTo], sla: 4 hours}
+      - name: Work
+        processes:
+          - name: In-house work
+            condition: "no contractor needed"
+            steps:
+              - {name: Do the work, type: collect, persona: Technician, routing: {to: workqueue, value: Technicians}, view: [Problem, Logs]}
+          - name: Contractor work
+            condition: "contractor needed"
+            steps:
+              - {name: Raise contractor job, type: child-case, child: ContractorJob}
+      - name: Close
+        resolution: Resolved-Completed
+        steps:
+          - {name: Confirm fixed, type: collect, persona: Requester, view: [Problem, TotalHours]}
+    alternate_stages:
+      - name: Cancelled
+        resolution: Resolved-Cancelled
+        steps:
+          - {name: Notify requester, type: send-notification}
+  - id: ContractorJob
+    app: Maint
+    label: Contractor Job
+    prefix: CJ-
+    fields:
+      - {id: AssignedContractor, label: Contractor, type: data-ref, target: Contractor}
+      - {id: Quote, label: Quote, type: decimal}
+      - {id: PartsNeeded, label: Parts needed, type: query, target: D_PartPrices}
+      - {id: Parent, label: Maintenance request, type: case-ref, target: MaintenanceRequest}
+    stages:
+      - name: Quote
+        steps:
+          - {name: Choose contractor and quote, type: collect, persona: Coordinator, routing: {to: workqueue, value: Maintenance Triage}, view: [AssignedContractor, Quote]}
+      - name: Approve
+        steps:
+          - {name: Approve quote, type: approve, persona: BudgetHolder, routing: {to: manager}, condition: "Quote above MaxQuoteWithoutApproval", sla: 1 day}
+      - name: Complete
+        resolution: Resolved-Completed
+        steps:
+          - {name: Record completion, type: collect, persona: Coordinator, routing: {to: workqueue, value: Maintenance Triage}, view: [Quote]}
+  - id: RoomBooking
+    app: Book
+    label: Room Booking
+    prefix: RB-
+    fields:
+      - {id: BookedRoom, label: Room, type: data-ref, target: Room}
+      - {id: BookingStart, label: Start, type: datetime}
+      - {id: BookingEnd, label: End, type: datetime}
+      - {id: Attendees, label: Attendees, type: embedded, target: Attendee, list: true}
+      - {id: Catering, label: Catering, type: boolean}
+      - {id: BookingCostCentre, label: Cost centre, type: data-ref, target: CostCentre}
+    stages:
+      - name: Request
+        steps:
+          - {name: Choose room and time, type: collect, persona: Booker, view: [BookedRoom, BookingStart, BookingEnd, Attendees, Catering], required_fields: [BookedRoom, BookingStart, BookingEnd]}
+      - name: Confirm
+        steps:
+          - {name: Check availability, type: automation, notes: "Reject when D_RoomBookings[Room, Start, End] has an overlap"}
+          - {name: Approve catering, type: approve, persona: FacilitiesDesk, routing: {to: workqueue, value: Facilities Desk}, condition: Catering, view: [Attendees, BookingCostCentre]}
+      - name: Booked
+        resolution: Resolved-Booked
+        steps:
+          - {name: Send confirmation, type: send-notification}
+
+personas:
+  - {id: Requester, label: Requester, app: Maint, portal: Web Portal, case_access: {MaintenanceRequest: [create, view, update]}, data_access: {Room: [view]}, operators: [campus.requester]}
+  - {id: Coordinator, label: Maintenance Coordinator, app: Maint, portal: Web Portal, work_queues: [Maintenance Triage], case_access: {MaintenanceRequest: [view, update, reports], ContractorJob: [create, view, update]}, data_access: {Contractor: [view, create, update], Room: [view]}, insights: [Open requests by priority], operators: [campus.coord]}
+  - {id: Technician, label: Technician, app: Maint, portal: Web Portal, work_queues: [Technicians], case_access: {MaintenanceRequest: [view, update]}, operators: [campus.tech]}
+  - {id: BudgetHolder, label: Budget Holder, app: Maint, portal: Web Portal, case_access: {ContractorJob: [view, update, audit]}, data_access: {CostCentre: [view]}, insights: [Contractor spend by cost centre], operators: [campus.budget]}
+  - {id: Booker, label: Booker, app: Book, portal: Web Portal, case_access: {RoomBooking: [create, view, update]}, data_access: {Room: [view]}, operators: [campus.booker]}
+  - {id: FacilitiesDesk, label: Facilities Desk Agent, app: Book, portal: Facilities Portal, work_queues: [Facilities Desk], case_access: {RoomBooking: [view, update, reports]}, data_access: {Room: [view, update], Building: [view]}, insights: [Room utilisation by building], operators: [campus.desk]}
+
+data_pages:
+  - {name: D_RoomList, object: Room, structure: list, source: report, params: [BuildingCode], filters: ["Bookable = true"]}
+  - {name: D_ContractorList, object: Contractor, structure: list, source: report, params: [Trade]}
+  - {name: D_PartPrices, object: PartPrice, structure: list, source: rest, params: [PartNumber]}
+  - {name: D_RoomBookings, object: RoomBooking, structure: list, source: report, params: [Room, Start, End]}
+
+reports:
+  - {name: Open requests by priority, object: MaintenanceRequest, type: chart, measure: Count of cases, dimension: Priority, filters: ["Status starts with Open"], shared_with: [Coordinator]}
+  - {name: Contractor spend by cost centre, object: ContractorJob, type: chart, measure: Sum of Quote, dimension: Parent.ChargeTo, promoted_filters: [Create date], shared_with: [BudgetHolder]}
+  - {name: Room utilisation by building, object: RoomBooking, type: chart, measure: Count of cases, dimension: BookedRoom.RoomBuilding, promoted_filters: [BookingStart], shared_with: [FacilitiesDesk]}
+
+integrations:
+  - {name: Parts catalogue, type: rest, object: PartPrice, base_url_setting: PartsCatalogueURL, auth: api-key, operations: ["GET /parts/{number}"]}
+
+configuration:
+  settings:
+    - {name: PartsCatalogueURL, type: Text, value: "https://parts.example.com/api", category: CampusSettings, app: Maint}
+    - {name: MaxQuoteWithoutApproval, type: Decimal, value: 500, category: CampusSettings, app: Maint}
+  config_sets:
+    - name: Booking Rules
+      scope: Case type Room Booking
+      configs:
+        - {name: MaxBookingHours, type: Integer, value: 8}
+        - {name: CateringLeadDays, type: Integer, value: 2}
+
+tests:
+  - id: T01
+    title: In-house repair
+    case_type: MaintenanceRequest
+    steps:
+      - {as: Requester, action: "Report a broken light in a meeting room, priority Normal", expect: Case in Triage}
+      - {as: Coordinator, action: "Get next work: triage, no contractor", expect: Case in Work (Technicians)}
+      - {as: Technician, action: "Log 1.5 hours and submit", expect: "Case in Close; Total hours 1.5"}
+      - {as: Requester, action: Confirm fixed, expect: Resolved-Completed}
+  - id: T02
+    title: Contractor job with quote approval
+    case_type: MaintenanceRequest
+    steps:
+      - {as: Requester, action: "Report an HVAC fault, priority Urgent", expect: Case in Triage}
+      - {as: Coordinator, action: "Triage: contractor needed; choose contractor; quote 800", expect: Contractor Job in Approve}
+      - {as: BudgetHolder, action: Approve the quote, expect: Contractor Job in Complete}
+      - {as: Coordinator, action: Record completion, expect: "Contractor Job resolved; parent moves to Close"}
+  - id: T03
+    title: Room booking with catering
+    case_type: RoomBooking
+    steps:
+      - {as: Booker, action: "Book a free room for 2 hours with catering", expect: Approve catering in Facilities Desk}
+      - {as: FacilitiesDesk, action: Approve catering, expect: "Resolved-Booked; confirmation sent"}
+
+decisions:
+  - id: D01
+    title: Shared reference data in an enterprise layer
+    options: [Enterprise layer used by both apps, Copy per app, One combined app]
+    decision: Enterprise layer
+    reason: Rooms, buildings and cost centres are owned once and used by both apps; the apps release independently.
+  - id: D02
+    title: Contractor work as a child case
+    options: [Child case, Process inside the request]
+    decision: Child case
+    reason: Quotes need their own approval and SLA, and one request can need several contractor jobs.

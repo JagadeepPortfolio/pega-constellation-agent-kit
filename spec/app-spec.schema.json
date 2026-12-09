@@ -1,0 +1,845 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "pega-constellation-agent-kit/app-spec/0.1",
+  "title": "Pega Constellation App Spec v0.1",
+  "description": "One machine-readable design for a Pega Infinity '25 Constellation application (or several sharing an enterprise layer). generators/ turn it into build plans, a task tracker, test plans and design docs. Validate with: python3 generators/spec_lib.py SPEC.yaml",
+  "type": "object",
+  "required": [
+    "spec_version",
+    "project",
+    "applications"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "spec_version": {
+      "type": "string",
+      "enum": [
+        "0.1"
+      ]
+    },
+    "project": {
+      "type": "object",
+      "required": [
+        "name"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "org": {
+          "type": "string",
+          "description": "Organization name; class prefixes usually start with it"
+        },
+        "description": {
+          "type": "string"
+        },
+        "division": {
+          "type": "string",
+          "description": "Organization division (operators, work queues)"
+        },
+        "unit": {
+          "type": "string",
+          "description": "Organization unit (operators, work queues)"
+        }
+      }
+    },
+    "applications": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/application"
+      }
+    },
+    "data_objects": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/data_object"
+      }
+    },
+    "case_types": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/case_type"
+      }
+    },
+    "personas": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/persona"
+      }
+    },
+    "data_pages": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/data_page"
+      }
+    },
+    "reports": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/report"
+      }
+    },
+    "integrations": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/integration"
+      }
+    },
+    "configuration": {
+      "$ref": "#/$defs/configuration"
+    },
+    "tests": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/test"
+      }
+    },
+    "decisions": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/decision"
+      }
+    }
+  },
+  "$defs": {
+    "id": {
+      "type": "string",
+      "pattern": "^[A-Za-z][A-Za-z0-9_]*$"
+    },
+    "application": {
+      "type": "object",
+      "required": [
+        "id",
+        "name",
+        "layer",
+        "class_prefix"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "name": {
+          "type": "string",
+          "description": "Application name exactly as App Studio shows it (require_app checks it)"
+        },
+        "layer": {
+          "type": "string",
+          "enum": [
+            "enterprise",
+            "implementation"
+          ]
+        },
+        "built_on": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Application ids from this spec, or names of platform/other applications"
+        },
+        "class_prefix": {
+          "type": "string",
+          "pattern": "^[A-Za-z][A-Za-z0-9]*(-[A-Za-z][A-Za-z0-9]*)*$",
+          "description": "e.g. MyOrg-MyApp: data classes are <prefix>-Data-<Id>, case types <prefix>-Work-<Id>"
+        },
+        "ruleset": {
+          "type": "string"
+        },
+        "case_prefix": {
+          "type": "string",
+          "description": "Default case ID prefix, e.g. R-"
+        },
+        "description": {
+          "type": "string"
+        },
+        "rule_name": {
+          "type": "string",
+          "pattern": "^[A-Za-z][A-Za-z0-9_]*$",
+          "description": "Pega application rule name (access group and work queue prefix). Default: ruleset, else id"
+        }
+      }
+    },
+    "field": {
+      "type": "object",
+      "required": [
+        "id",
+        "label",
+        "type"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "label": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string",
+          "enum": [
+            "text",
+            "paragraph",
+            "integer",
+            "decimal",
+            "date",
+            "datetime",
+            "boolean",
+            "picklist",
+            "email",
+            "phone",
+            "address",
+            "user",
+            "attachment",
+            "case-ref",
+            "data-ref",
+            "embedded",
+            "query"
+          ]
+        },
+        "list": {
+          "type": "boolean",
+          "description": "List cardinality (data-ref, embedded, attachment)"
+        },
+        "target": {
+          "type": "string",
+          "description": "data-ref/embedded: data object id; case-ref: case type id; query: data page name"
+        },
+        "options": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "picklist: local choices"
+        },
+        "source": {
+          "type": "string",
+          "pattern": "^D_",
+          "description": "picklist sourced from a data page (wired in the view, not in the data model plan)"
+        },
+        "category": {
+          "type": "string",
+          "description": "attachment category ID"
+        },
+        "key": {
+          "type": "boolean"
+        },
+        "primary": {
+          "type": "boolean",
+          "description": "Primary field (DX create accepts only primary fields)"
+        },
+        "required": {
+          "type": "boolean"
+        },
+        "calc": {
+          "type": "string",
+          "description": "Calculated: declare expression / calculation, as prose or expression"
+        },
+        "help": {
+          "type": "string"
+        }
+      }
+    },
+    "data_object": {
+      "type": "object",
+      "required": [
+        "id",
+        "app",
+        "label",
+        "kind"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "app": {
+          "type": "string"
+        },
+        "label": {
+          "type": "string",
+          "description": "App Studio data object label. For a subclass (parent set) it becomes the last class segment, so it must be a valid id"
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "stored",
+            "embedded",
+            "integration"
+          ]
+        },
+        "parent": {
+          "type": "string",
+          "description": "Data object id this one inherits from (subclass)"
+        },
+        "class": {
+          "type": "string",
+          "description": "Override the derived class name"
+        },
+        "purpose": {
+          "type": "string"
+        },
+        "fields": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/field"
+          }
+        }
+      }
+    },
+    "step": {
+      "type": "object",
+      "required": [
+        "name",
+        "type"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string",
+          "enum": [
+            "collect",
+            "approve",
+            "automation",
+            "subprocess",
+            "child-case",
+            "decision",
+            "send-notification",
+            "wait"
+          ]
+        },
+        "persona": {
+          "type": "string"
+        },
+        "routing": {
+          "type": "object",
+          "required": [
+            "to"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "to": {
+              "type": "string",
+              "enum": [
+                "current-user",
+                "creator",
+                "manager",
+                "operator",
+                "workqueue",
+                "worklist-of-field"
+              ]
+            },
+            "value": {
+              "type": "string",
+              "description": "workqueue name, operator, or field reference"
+            }
+          }
+        },
+        "view": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Field ids shown (Embedded.Field for embedded fields)"
+        },
+        "required_fields": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "child": {
+          "type": "string",
+          "description": "child-case: case type id"
+        },
+        "sla": {
+          "type": "string"
+        },
+        "condition": {
+          "type": "string"
+        },
+        "notes": {
+          "type": "string"
+        }
+      }
+    },
+    "stage": {
+      "type": "object",
+      "required": [
+        "name"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "processes": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "name",
+              "steps"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "condition": {
+                "type": "string"
+              },
+              "parallel": {
+                "type": "boolean"
+              },
+              "steps": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/step"
+                }
+              }
+            }
+          }
+        },
+        "steps": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/step"
+          },
+          "description": "Shorthand for one process named like the stage"
+        },
+        "resolution": {
+          "type": "string",
+          "description": "Resolution status if the stage resolves the case"
+        }
+      }
+    },
+    "case_type": {
+      "type": "object",
+      "required": [
+        "id",
+        "app",
+        "label"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "app": {
+          "type": "string"
+        },
+        "label": {
+          "type": "string"
+        },
+        "class": {
+          "type": "string"
+        },
+        "prefix": {
+          "type": "string"
+        },
+        "purpose": {
+          "type": "string"
+        },
+        "fields": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/field"
+          }
+        },
+        "stages": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/stage"
+          }
+        },
+        "alternate_stages": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/stage"
+          }
+        },
+        "children": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "sla": {
+          "type": "string"
+        }
+      }
+    },
+    "persona": {
+      "type": "object",
+      "required": [
+        "id",
+        "label",
+        "app"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "label": {
+          "type": "string"
+        },
+        "app": {
+          "type": "string"
+        },
+        "portal": {
+          "type": "string"
+        },
+        "access_group": {
+          "type": "string"
+        },
+        "work_queues": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "case_access": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "create",
+                "view",
+                "update",
+                "delete",
+                "reports",
+                "audit"
+              ]
+            }
+          }
+        },
+        "data_access": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "view",
+                "create",
+                "update",
+                "delete"
+              ]
+            }
+          }
+        },
+        "insights": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "operators": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Test operator IDs (never passwords)"
+        }
+      }
+    },
+    "data_page": {
+      "type": "object",
+      "required": [
+        "name",
+        "object"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string",
+          "pattern": "^D_"
+        },
+        "object": {
+          "type": "string"
+        },
+        "structure": {
+          "type": "string",
+          "enum": [
+            "list",
+            "page"
+          ]
+        },
+        "source": {
+          "type": "string",
+          "enum": [
+            "report",
+            "lookup",
+            "rest",
+            "data-transform"
+          ]
+        },
+        "params": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "filters": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "savable": {
+          "type": "boolean"
+        }
+      }
+    },
+    "report": {
+      "type": "object",
+      "required": [
+        "name",
+        "object"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "object": {
+          "type": "string",
+          "description": "Case type or data object id"
+        },
+        "type": {
+          "type": "string",
+          "enum": [
+            "list",
+            "chart",
+            "report-definition"
+          ]
+        },
+        "columns": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "measure": {
+          "type": "string"
+        },
+        "dimension": {
+          "type": "string"
+        },
+        "filters": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "promoted_filters": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "shared_with": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Persona ids"
+        }
+      }
+    },
+    "integration": {
+      "type": "object",
+      "required": [
+        "name",
+        "type"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string",
+          "enum": [
+            "rest"
+          ]
+        },
+        "object": {
+          "type": "string",
+          "description": "Data object the response maps to"
+        },
+        "base_url_setting": {
+          "type": "string"
+        },
+        "auth": {
+          "type": "string",
+          "enum": [
+            "none",
+            "basic",
+            "oauth2-client-credentials",
+            "api-key"
+          ]
+        },
+        "operations": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "configuration": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "settings": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/setting"
+          }
+        },
+        "config_sets": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "name"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "scope": {
+                "type": "string"
+              },
+              "configs": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/setting"
+                }
+              },
+              "app": {
+                "type": "string",
+                "description": "Application that owns it (default: the last application built)"
+              }
+            }
+          }
+        }
+      }
+    },
+    "setting": {
+      "type": "object",
+      "required": [
+        "name"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string"
+        },
+        "value": {
+          "type": [
+            "string",
+            "number",
+            "boolean"
+          ]
+        },
+        "notes": {
+          "type": "string"
+        },
+        "category": {
+          "type": "string",
+          "description": "Application settings: existing Category record"
+        },
+        "app": {
+          "type": "string",
+          "description": "Application that owns it (default: the last application built)"
+        }
+      }
+    },
+    "test": {
+      "type": "object",
+      "required": [
+        "id",
+        "title",
+        "steps"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "case_type": {
+          "type": "string"
+        },
+        "steps": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": [
+              "as",
+              "action"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "as": {
+                "type": "string",
+                "description": "Persona id"
+              },
+              "action": {
+                "type": "string"
+              },
+              "expect": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
+    },
+    "decision": {
+      "type": "object",
+      "required": [
+        "id",
+        "title"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "options": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "decision": {
+          "type": "string"
+        },
+        "reason": {
+          "type": "string"
+        }
+      }
+    }
+  }
+}

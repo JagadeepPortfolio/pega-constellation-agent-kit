@@ -1,0 +1,1 @@
+(()=>{const out=[];for(const f of document.querySelectorAll('iframe')){try{const t=f.contentDocument.body.innerText;if(t&&t.length>50)out.push(f.name+' :: '+t.slice(0,4000));}catch(e){out.push('x '+f.name)}}return out.join('\n=====\n')})()

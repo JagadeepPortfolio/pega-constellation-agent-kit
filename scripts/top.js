@@ -1,0 +1,1 @@
+(()=>[...document.querySelectorAll('header a, header button, nav a, nav button, [role=banner] a, [role=banner] button')].filter(e=>e.offsetParent).map(e=>(e.getAttribute('aria-label')||e.title||e.innerText||'').trim()).filter(Boolean).slice(0,40))()

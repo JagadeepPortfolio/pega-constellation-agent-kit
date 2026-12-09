@@ -1,0 +1,1 @@
+(()=>{const l=[...document.querySelectorAll("label")].find(e=>/Find by name first/.test(e.textContent));let p=l.parentElement;for(let k=0;k<3;k++)p=p.parentElement;return p.innerHTML.replace(/\s+/g," ").slice(0,1500)})()

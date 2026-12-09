@@ -1,0 +1,1 @@
+(()=>{const f=document.querySelector('iframe[name=PegaGadget0Ifr]').contentDocument;return [...f.querySelectorAll('input[type=text],input:not([type]),textarea')].filter(i=>i.value).map(i=>i.name.replace('$PRuleApplication','').slice(-60)+' = '+i.value)})()

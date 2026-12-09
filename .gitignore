@@ -1,0 +1,18 @@
+config/pega.env
+config/pega.*.env
+!config/pega.env.example
+evidence/
+.gstack/
+.gstack-persona/
+__pycache__/
+*.pyc
+.DS_Store
+
+# never commit
+.venv*/
+*.bak.xlsx
+.gbtoppw
+.testpw
+*.pw
+.env
+*.env.local

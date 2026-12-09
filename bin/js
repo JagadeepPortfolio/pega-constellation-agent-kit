@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+set +B  # no brace expansion: bash 3.2 brace-expands {..,..} inside nested "$(cmd "...")" args (breaks the JS strings)
+# $KIT_ROOT/bin/js SCRIPT.js [args] — run a project JS script without depending on Homebrew node.
+# Uses node if it starts; otherwise bun (~/.bun/bin/bun, already installed for GStack). Changes nothing system-wide.
+# Why: 2026-11-03 Homebrew node 26.12.1 broke (needs libsimdjson.34, only .36 installed) after another project's upgrade.
+if node -v >/dev/null 2>&1; then exec node "$@"; fi
+BUN="${BUN:-$HOME/.bun/bin/bun}"; [ -x "$BUN" ] || BUN=$(command -v bun)
+[ -n "$BUN" ] || { echo "$KIT_ROOT/bin/js: neither node nor bun is usable" >&2; exit 1; }
+exec "$BUN" "$@"

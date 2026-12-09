@@ -1,0 +1,1 @@
+(()=>{const m={};const pv=[];for(const r of document.querySelectorAll('tr')){const c=[...r.querySelectorAll('td')].map(t=>t.innerText.trim());if(c.length>5&&c[0]){m[c[3]]=(m[c[3]]||0)+1;if(c[3]!=='CSMS')pv.push(c.slice(0,4).join(' | '))}}return JSON.stringify(m)+'\n'+pv.join('\n')})()

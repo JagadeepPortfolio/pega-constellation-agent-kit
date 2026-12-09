@@ -1,0 +1,1 @@
+(()=>{const out=[];let type='';for(const r of document.querySelectorAll('tr')){const c=r.querySelectorAll('td');if(c.length<3)continue;const t=c[1].innerText.trim();if(t)type=t;out.push(type+' | '+c[2].innerText.trim()+' | '+(c[3]?c[3].innerText.trim():''))}return out.join('\n')})()

@@ -1,0 +1,1 @@
+(()=>{const a=[...document.querySelectorAll("a")].find(x=>x.innerText.trim()==="Download");return a?{href:a.getAttribute("href"),onclick:(a.getAttribute("onclick")||"").slice(0,400),data:a.outerHTML.slice(0,600)}:null})()

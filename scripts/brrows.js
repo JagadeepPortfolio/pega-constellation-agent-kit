@@ -1,0 +1,1 @@
+(()=>{const out=[];for(const r of document.querySelectorAll('tr')){const c=[...r.querySelectorAll('td')].map(t=>t.innerText.trim());if(c.length>4&&c[0])out.push(c.slice(0,4).join(' | '))}return out.join('\n')})()

@@ -1,0 +1,1 @@
+(()=>{const f=document.querySelector('iframe[name=PegaGadget0Ifr]').contentDocument;const els=[...f.querySelectorAll('*')].filter(e=>e.children.length===0&&e.textContent.trim()==='Citizen Services Management System (CSMS)');return els.map(e=>e.tagName+'|'+e.className+'|'+(e.getAttribute('data-ctl')||'')+'|'+(e.parentElement.outerHTML.slice(0,300)))})()

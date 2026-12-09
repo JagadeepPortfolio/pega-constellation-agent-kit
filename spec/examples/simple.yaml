@@ -1,0 +1,136 @@
+# Simple example: one application, one case type, three data objects. Fictional.
+# Validate:  python3 generators/spec_lib.py spec/examples/simple.yaml
+spec_version: "0.1"
+project:
+  name: Equipment Loans (example)
+  org: MyOrg
+  description: Employees borrow shared equipment; a manager approves; the equipment desk hands it over and records the return.
+
+applications:
+  - id: Loans
+    name: Equipment Loans
+    layer: implementation
+    class_prefix: MyOrg-Loans
+    ruleset: Loans
+    case_prefix: L-
+
+data_objects:
+  - id: Location
+    app: Loans
+    label: Location
+    kind: stored
+    fields:
+      - {id: Code, label: Code, type: text, key: true, primary: true}
+      - {id: LocationName, label: Name, type: text, primary: true}
+      - {id: Building, label: Building, type: text}
+  - id: Equipment
+    app: Loans
+    label: Equipment
+    kind: stored
+    fields:
+      - {id: AssetTag, label: Asset tag, type: text, key: true, primary: true}
+      - {id: EquipmentName, label: Name, type: text, primary: true}
+      - {id: Category, label: Category, type: picklist, options: [Laptop, Monitor, Projector, Camera]}
+      - {id: EquipmentStatus, label: Status, type: picklist, options: [Available, On loan, In repair, Retired]}
+      - {id: HomeLocation, label: Home location, type: data-ref, target: Location}
+  - id: LoanItem
+    app: Loans
+    label: Loan Item
+    kind: embedded
+    fields:
+      - {id: Item, label: Equipment, type: data-ref, target: Equipment}
+      - {id: Quantity, label: Quantity, type: integer}
+      - {id: ConditionOnReturn, label: Condition on return, type: picklist, options: [Good, Damaged, Missing]}
+
+case_types:
+  - id: LoanRequest
+    app: Loans
+    label: Loan Request
+    prefix: L-
+    fields:
+      - {id: Borrower, label: Borrower, type: user}
+      - {id: Items, label: Items, type: embedded, target: LoanItem, list: true}
+      - {id: StartDate, label: Start date, type: date}
+      - {id: ReturnDate, label: Return date, type: date}
+      - {id: Purpose, label: Purpose, type: paragraph}
+      - {id: ApprovalNotes, label: Approval notes, type: paragraph}
+      - {id: Agreement, label: Signed agreement, type: attachment, category: LoanAgreement}
+      - {id: LoanDays, label: Loan days, type: integer, calc: "ReturnDate - StartDate in days (declare expression)"}
+    stages:
+      - name: Request
+        steps:
+          - {name: Enter loan details, type: collect, persona: Employee, view: [Borrower, Items, StartDate, ReturnDate, Purpose], required_fields: [Items, StartDate, ReturnDate]}
+      - name: Approval
+        steps:
+          - {name: Approve loan, type: approve, persona: Manager, routing: {to: manager}, view: [Items, StartDate, ReturnDate, LoanDays, ApprovalNotes], sla: 2 days}
+      - name: Handover
+        steps:
+          - {name: Hand over equipment, type: collect, persona: Clerk, routing: {to: workqueue, value: Equipment Desk}, view: [Items, Agreement], required_fields: [Agreement]}
+      - name: Return
+        resolution: Resolved-Completed
+        steps:
+          - {name: Record return, type: collect, persona: Clerk, routing: {to: workqueue, value: Equipment Desk}, view: [Items.ConditionOnReturn]}
+    alternate_stages:
+      - name: Rejected
+        resolution: Resolved-Rejected
+        steps:
+          - {name: Notify borrower, type: send-notification}
+
+personas:
+  - id: Employee
+    label: Employee
+    app: Loans
+    portal: Web Portal
+    case_access: {LoanRequest: [create, view]}
+    data_access: {Equipment: [view]}
+    operators: [loan.employee]
+  - id: Manager
+    label: Manager
+    app: Loans
+    portal: Web Portal
+    case_access: {LoanRequest: [view, update]}
+    data_access: {Equipment: [view]}
+    insights: [Open loans by stage]
+    operators: [loan.manager]
+  - id: Clerk
+    label: Equipment Clerk
+    app: Loans
+    portal: Web Portal
+    work_queues: [Equipment Desk]
+    case_access: {LoanRequest: [view, update]}
+    data_access: {Equipment: [view, update], Location: [view]}
+    operators: [loan.clerk]
+
+data_pages:
+  - {name: D_EquipmentList, object: Equipment, structure: list, source: report, params: [Category], filters: ["EquipmentStatus = Available"]}
+  - {name: D_Equipment, object: Equipment, structure: page, source: lookup, params: [AssetTag]}
+
+reports:
+  - {name: Open loans by stage, object: LoanRequest, type: chart, measure: Count of cases, dimension: Stage, filters: ["Status starts with Open"], shared_with: [Manager]}
+
+configuration:
+  settings:
+    - {name: MaxLoanDays, type: Integer, value: 30, notes: Approval step warns above this}
+
+tests:
+  - id: T01
+    title: Loan approved, handed over and returned
+    case_type: LoanRequest
+    steps:
+      - {as: Employee, action: "Create a Loan Request for 1 laptop, 5 days", expect: Case L-n in Approval}
+      - {as: Manager, action: Approve the loan, expect: Case routed to Equipment Desk}
+      - {as: Clerk, action: "Get next work, attach the agreement, submit", expect: Case in Return}
+      - {as: Clerk, action: Record the return (condition Good), expect: Resolved-Completed}
+  - id: T02
+    title: Loan rejected
+    case_type: LoanRequest
+    steps:
+      - {as: Employee, action: Create a Loan Request, expect: Case in Approval}
+      - {as: Manager, action: Reject with a note, expect: "Resolved-Rejected; borrower notified"}
+
+decisions:
+  - id: D01
+    title: Loan items as an embedded list, not child cases
+    options: [Embedded list of Loan Item, One child case per item]
+    decision: Embedded list
+    reason: Items are approved and handed over together; no separate lifecycle per item.

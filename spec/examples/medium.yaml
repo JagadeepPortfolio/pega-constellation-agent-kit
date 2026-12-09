@@ -1,0 +1,150 @@
+# Medium example: an enterprise layer shared by one implementation application, a child case, a REST integration,
+# a savable data page and a configuration set. Fictional.
+spec_version: "0.1"
+project:
+  name: Visitor Access (example)
+  org: MyOrg
+  description: Hosts register visitors; security screens each visitor against an external watchlist and issues badges per visit day.
+
+applications:
+  - id: Ent
+    name: MyOrg Enterprise
+    layer: enterprise
+    class_prefix: MyOrg-Ent
+    ruleset: MyOrgEnt
+  - id: Visit
+    name: Visitor Access
+    layer: implementation
+    built_on: [Ent]
+    class_prefix: MyOrg-Visit
+    ruleset: Visit
+    case_prefix: V-
+
+data_objects:
+  - id: Site
+    app: Ent
+    label: Site
+    kind: stored
+    fields:
+      - {id: SiteCode, label: Site code, type: text, key: true, primary: true}
+      - {id: SiteName, label: Site name, type: text, primary: true}
+      - {id: SiteAddress, label: Address, type: address}
+      - {id: SecurityEmail, label: Security desk email, type: email}
+  - id: Visitor
+    app: Visit
+    label: Visitor
+    kind: embedded
+    fields:
+      - {id: FullName, label: Full name, type: text}
+      - {id: Company, label: Company, type: text}
+      - {id: VisitorEmail, label: Email, type: email}
+      - {id: VisitorPhone, label: Phone, type: phone}
+      - {id: ScreeningResult, label: Screening result, type: picklist, options: [Not screened, Clear, Match - review, Refused]}
+  - id: WatchlistResult
+    app: Visit
+    label: Watchlist Result
+    kind: integration
+    fields:
+      - {id: MatchScore, label: Match score, type: decimal}
+      - {id: ListName, label: List name, type: text}
+      - {id: CheckedAt, label: Checked at, type: datetime}
+
+case_types:
+  - id: VisitRequest
+    app: Visit
+    label: Visit Request
+    prefix: V-
+    children: [BadgeIssue]
+    fields:
+      - {id: Host, label: Host, type: user}
+      - {id: VisitSite, label: Site, type: data-ref, target: Site}
+      - {id: Visitors, label: Visitors, type: embedded, target: Visitor, list: true}
+      - {id: VisitStart, label: Visit start, type: datetime}
+      - {id: VisitEnd, label: Visit end, type: datetime}
+      - {id: VisitDays, label: Visit days, type: integer, calc: "number of calendar days from VisitStart to VisitEnd"}
+      - {id: EscortRequired, label: Escort required, type: boolean}
+      - {id: Watchlist, label: Watchlist results, type: query, target: D_WatchlistCheck}
+    stages:
+      - name: Register
+        steps:
+          - {name: Enter visit details, type: collect, persona: Host, view: [VisitSite, VisitStart, VisitEnd, Visitors, EscortRequired], required_fields: [VisitSite, VisitStart, Visitors]}
+      - name: Screening
+        processes:
+          - name: Screen visitors
+            steps:
+              - {name: Run watchlist check, type: automation, notes: "Call D_WatchlistCheck per visitor; set Visitors().ScreeningResult"}
+              - {name: Review matches, type: approve, persona: Security, routing: {to: workqueue, value: Security Desk}, condition: "any visitor has Match - review", sla: 4 hours}
+      - name: Badges
+        steps:
+          - {name: Issue badges, type: child-case, child: BadgeIssue}
+      - name: Close
+        resolution: Resolved-Completed
+        steps:
+          - {name: Confirm visit took place, type: collect, persona: Host, view: [Visitors]}
+    alternate_stages:
+      - name: Refused
+        resolution: Resolved-Refused
+        steps:
+          - {name: Notify host, type: send-notification}
+  - id: BadgeIssue
+    app: Visit
+    label: Badge Issue
+    prefix: B-
+    fields:
+      - {id: BadgeNumber, label: Badge number, type: text}
+      - {id: ValidFrom, label: Valid from, type: datetime}
+      - {id: ValidTo, label: Valid to, type: datetime}
+      - {id: Visit, label: Visit, type: case-ref, target: VisitRequest}
+    stages:
+      - name: Issue
+        resolution: Resolved-Completed
+        steps:
+          - {name: Print and hand over badge, type: collect, persona: Security, routing: {to: workqueue, value: Security Desk}, view: [BadgeNumber, ValidFrom, ValidTo], required_fields: [BadgeNumber]}
+
+personas:
+  - {id: Host, label: Host, app: Visit, portal: Web Portal, case_access: {VisitRequest: [create, view, update]}, data_access: {Site: [view]}, operators: [visit.host]}
+  - {id: Security, label: Security Officer, app: Visit, portal: Web Portal, work_queues: [Security Desk], case_access: {VisitRequest: [view, update], BadgeIssue: [create, view, update]}, data_access: {Site: [view]}, insights: [Visitors on site today], operators: [visit.security]}
+  - {id: SiteAdmin, label: Site Administrator, app: Visit, portal: Web Portal, data_access: {Site: [view, create, update]}, insights: [Visits per site by month], operators: [visit.admin]}
+
+data_pages:
+  - {name: D_SiteList, object: Site, structure: list, source: report}
+  - {name: D_Site, object: Site, structure: page, source: lookup, params: [SiteCode], savable: true}
+  - {name: D_WatchlistCheck, object: WatchlistResult, structure: list, source: rest, params: [FullName, Company]}
+
+reports:
+  - {name: Visitors on site today, object: VisitRequest, type: list, columns: [VisitSite, Host, VisitStart, VisitEnd], filters: ["VisitStart is today"], shared_with: [Security]}
+  - {name: Visits per site by month, object: VisitRequest, type: chart, measure: Count of cases, dimension: VisitSite, promoted_filters: [VisitStart], shared_with: [SiteAdmin]}
+
+integrations:
+  - {name: Watchlist screening, type: rest, object: WatchlistResult, base_url_setting: WatchlistBaseURL, auth: oauth2-client-credentials, operations: [GET /screen]}
+
+configuration:
+  settings:
+    - {name: WatchlistBaseURL, type: Text, value: "https://watchlist.example.com/api", notes: Per environment}
+  config_sets:
+    - name: Screening Rules
+      scope: Case type Visit Request
+      configs:
+        - {name: MatchThreshold, type: Decimal, value: 0.8, notes: "Match score at or above this goes to review"}
+
+tests:
+  - id: T01
+    title: Clear visitor, badge issued
+    case_type: VisitRequest
+    steps:
+      - {as: Host, action: "Register a visit with 1 visitor (clean name)", expect: "Screening runs; case moves to Badges"}
+      - {as: Security, action: "Get next work: issue the badge", expect: Badge Issue resolved; parent in Close}
+      - {as: Host, action: Confirm the visit, expect: Resolved-Completed}
+  - id: T02
+    title: Watchlist match refused
+    case_type: VisitRequest
+    steps:
+      - {as: Host, action: "Register a visit with a name the test endpoint flags", expect: Review matches in Security Desk}
+      - {as: Security, action: Refuse the visitor, expect: "Resolved-Refused; host notified"}
+
+decisions:
+  - id: D01
+    title: Badges as a child case per visit
+    options: [Child case, Step in the visit, Separate case type started by security]
+    decision: Child case
+    reason: Badge printing has its own SLA and owner (security), and can be reissued without reopening the visit.

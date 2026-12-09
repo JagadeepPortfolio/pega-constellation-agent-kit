@@ -1,0 +1,1 @@
+(()=>[...document.querySelectorAll("input[type=text],input:not([type]),textarea")].filter(i=>i.offsetParent).map(i=>({id:i.id,name:i.name,v:i.value,label:(document.querySelector("label[for=\""+i.id+"\"]")||{}).textContent})))()

@@ -1,0 +1,1 @@
+(()=>{const p=document.querySelector('[role=tabpanel]:not([hidden])')||document.body;return [...document.querySelectorAll('[role=tabpanel]')].filter(x=>x.offsetParent).map(x=>x.innerText.slice(0,1500))})()
